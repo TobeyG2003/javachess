@@ -14,6 +14,8 @@ public class chessgamegui extends JFrame {
     private JLabel turnLabel;
     private JLabel whiteCapturesLabel;
     private JLabel blackCapturesLabel;
+    private final JLabel[] rankLabels = new JLabel[8];
+    private final JLabel[] fileLabels = new JLabel[8];
     private CardLayout cardLayout;
     private JPanel mainContainer;
     private JComboBox<String> colorBox;
@@ -308,6 +310,10 @@ public class chessgamegui extends JFrame {
     }
 
     private JPanel createGameScreenPanel() {
+
+        JPanel boardWithCoordsPanel = new JPanel(new BorderLayout());
+        //boardWithCoordsPanel.setBackground(new Color(90, 60, 115));
+
         JPanel gamePanel = new JPanel(new BorderLayout());
 
         JPanel topBar = new JPanel(new BorderLayout());
@@ -327,10 +333,43 @@ public class chessgamegui extends JFrame {
         topBar.add(capturesPanel, BorderLayout.EAST);
         gamePanel.add(topBar, BorderLayout.NORTH);
 
+        //left column nums
+        JPanel rankPanel = new JPanel(new GridLayout(8, 1));
+        rankPanel.setPreferredSize(new Dimension(24, 512));
+        rankPanel.setOpaque(false);
+        for (int i = 0; i < 8; i++) {
+            rankLabels[i] = new JLabel("", SwingConstants.CENTER);
+            rankLabels[i].setForeground(new Color(90, 60, 115));
+            rankLabels[i].setFont(new Font("SansSerif", Font.BOLD, 13));
+            rankPanel.add(rankLabels[i]);
+        }
+
+        //bottom row letters
+        JPanel filePanel = new JPanel(new GridLayout(1, 8));
+        filePanel.setPreferredSize(new Dimension(512, 24));
+        filePanel.setOpaque(false);
+        for (int i = 0; i < 8; i++) {
+            fileLabels[i] = new JLabel("", SwingConstants.CENTER);
+            fileLabels[i].setForeground(new Color(90, 60, 115));
+            fileLabels[i].setFont(new Font("SansSerif", Font.BOLD, 13));
+            filePanel.add(fileLabels[i]);
+        }
+
+        //adjusting letter spacing
+        JPanel bottomBar = new JPanel(new BorderLayout());
+        bottomBar.setOpaque(false);
+        JLabel cornerSpacer = new JLabel();
+        cornerSpacer.setPreferredSize(new Dimension(24, 24));
+        bottomBar.add(cornerSpacer, BorderLayout.WEST);
+        bottomBar.add(filePanel, BorderLayout.CENTER);
+
         JPanel boardPanel = new JPanel(new GridLayout(8, 8));
         boardPanel.setPreferredSize(new Dimension(512, 512));
         initializeBoard(boardPanel);
-        gamePanel.add(boardPanel, BorderLayout.CENTER);
+        boardWithCoordsPanel.add(rankPanel, BorderLayout.WEST);
+        boardWithCoordsPanel.add(boardPanel, BorderLayout.CENTER);
+        boardWithCoordsPanel.add(bottomBar, BorderLayout.SOUTH);
+        gamePanel.add(boardWithCoordsPanel, BorderLayout.CENTER);
 
         moveHistoryArea = new JTextArea(20, 18);
         moveHistoryArea.setEditable(false);
@@ -360,6 +399,7 @@ public class chessgamegui extends JFrame {
 
         isAiThinking = false;
         game.resetGame();
+        updateCoordinateLabels();
         clearHighlights();
         updateMoveHistory();
         updateStatusBar();
@@ -419,6 +459,16 @@ public class chessgamegui extends JFrame {
         });
         aiTimer.setRepeats(false);
         aiTimer.start();
+    }
+
+    private void updateCoordinateLabels() {
+        for (int i = 0; i < 8; i++) {
+            int boardRow = toBoardCoord(i);
+            int boardCol = toBoardCoord(i);
+
+            rankLabels[i].setText(String.valueOf(8 - boardRow));
+            fileLabels[i].setText(String.valueOf((char) ('a' + boardCol)));
+        }
     }
 
     public static void main(String[] args) {
