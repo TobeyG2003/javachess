@@ -121,6 +121,7 @@ public class chessgamegui extends JFrame {
                 refreshBoard(); // redraw with the newly promoted piece icon
             }
             updateMoveHistory();
+            playLatestMoveSound();
             updateStatusBar();
             checkGameState();
             checkGameOver();
@@ -446,6 +447,7 @@ public class chessgamegui extends JFrame {
                         if (get()) {
                             refreshBoard();
                             updateMoveHistory();
+                            playLatestMoveSound();
                             updateStatusBar();
                             checkGameState();
                             checkGameOver();
@@ -469,6 +471,14 @@ public class chessgamegui extends JFrame {
             rankLabels[i].setText(String.valueOf(8 - boardRow));
             fileLabels[i].setText(String.valueOf((char) ('a' + boardCol)));
         }
+    }
+
+    private void playLatestMoveSound() {
+        List<String> moves = game.getMoveHistory();
+        if (moves.isEmpty()) return;
+
+        String lastMove = moves.get(moves.size() - 1);
+        soundPlayer.playMoveSound(lastMove);
     }
 
     public static void main(String[] args) {
