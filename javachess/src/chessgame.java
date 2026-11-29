@@ -16,6 +16,7 @@ public class chessgame {
     private List<Piece> blackCapturedPieces = new ArrayList<>();
     private List<String> moveHistory = new ArrayList<>();
     private Map<String, Integer> positionHistory = new HashMap<>();
+    private int searchDepth = 1;
 
     public chessgame() {
         this.board = new chessboard();
@@ -596,6 +597,10 @@ public class chessgame {
         return blackCapturedPieces;
     }
 
+    public void setDepth(int depth) {
+        this.searchDepth = depth;
+    }
+
     public int getPieceValue(Piece p) {
         if (p instanceof pawn) return 1;
         if (p instanceof knight || p instanceof bishop) return 3;
@@ -622,6 +627,141 @@ public class chessgame {
         }
 
         return whiteOnBoard - blackOnBoard;
+    }
+
+    public boolean makeAiMove() {
+        piececolor aiColor = getCurrentPlayerColor();
+        List<position[]> allMoves = getAllLegalMoves(aiColor);
+        if (allMoves.isEmpty()) return false; //no moves
+
+        java.util.Collections.shuffle(allMoves); //add some randomness
+        allMoves.sort((a, b) -> { //captures are greater immediate value to search first
+            int valA = board.getPiece(a[1].getRow(), a[1].getColumn()) != null ? 1 : 0;
+            int valB = board.getPiece(b[1].getRow(), b[1].getColumn()) != null ? 1 : 0;
+            return Integer.compare(valB, valA);
+        });
+
+        position[] bestMove = allMoves.get(0);
+        int bestScore = Integer.MIN_VALUE;
+
+        for (position[] move : allMoves) { //for each possible move in the move list
+            Piece captured = simulateMove(move[0], move[1]); //temp piece for testing
+            int score = minimax(searchDepth - 1, Integer.MIN_VALUE, Integer.MAX_VALUE, false, aiColor);
+            undoSimulatedMove(move[0], move[1], captured);
+
+            if (score > bestScore) { //update move/scores as searching
+                bestScore = score;
+                bestMove = move;
+            }
+        }
+
+        boolean moved = makeMove(bestMove[0], bestMove[1]); //make the best move
+        if (moved && isPromotionMove(bestMove[1])) {
+            promotePawn(bestMove[1], "Queen"); //pawn promotion
+        }
+        return moved;
+    }
+
+    private int minimax(int depth, int alpha, int beta, boolean isMaximizing, piececolor aiColor) { //alpha beta pruning, search for best for ai/worst outcome for player
+        piececolor currentTurnColor = isMaximizing //determine if searching for highest/lowest score
+                ? aiColor
+                : (aiColor == piececolor.WHITE ? piececolor.BLACK : piececolor.WHITE);
+
+        List<position[]> moves = getAllLegalMoves(currentTurnColor);
+
+        if (moves.isEmpty()) { //no moves left
+            if (isCheck(currentTurnColor)) {
+                return isMaximizing ? (-100000 - depth) : (100000 + depth); //get fastest or delay checkmate
+            }
+            return 0; //stalemate
+        }
+
+        if (depth == 0) { //get score for board at depth
+            return evaluateBoard(aiColor);
+        }
+
+        if (isMaximizing) { //looking for best score
+            int maxEval = Integer.MIN_VALUE;
+            for (position[] move : moves) { //for each move simulate the move
+                Piece captured = simulateMove(move[0], move[1]);
+                int eval = minimax(depth - 1, alpha, beta, false, aiColor);
+                undoSimulatedMove(move[0], move[1], captured);
+
+                maxEval = Math.max(maxEval, eval);
+                alpha = Math.max(alpha, eval);
+                if (beta <= alpha) break; //beta cutoff
+            }
+            return maxEval;
+        } else { //worst score
+            int minEval = Integer.MAX_VALUE;
+            for (position[] move : moves) {
+                Piece captured = simulateMove(move[0], move[1]);
+                int eval = minimax(depth - 1, alpha, beta, true, aiColor);
+                undoSimulatedMove(move[0], move[1], captured);
+
+                minEval = Math.min(minEval, eval);
+                beta = Math.min(beta, eval);
+                if (beta <= alpha) break; //alpha cutoff
+            }
+            return minEval;
+        }
+    }
+
+    private List<position[]> getAllLegalMoves(piececolor color) { //returns a list of all possible moves
+        List<position[]> moves = new ArrayList<>();
+        for (int r = 0; r < 8; r++) { //check every tile
+            for (int c = 0; c < 8; c++) {
+                Piece p = board.getPiece(r, c); //for each piece of the matching color, add every start -> end position possible to list
+                if (p != null && p.getColor() == color) {
+                    position start = new position(r, c);
+                    for (position end : getLegalMovesForPieceAt(start)) {
+                        moves.add(new position[]{start, end});
+                    }
+                }
+            }
+        }
+        return moves;
+    }
+
+    private Piece simulateMove(position start, position end) { //try a move, check for captures
+        Piece moving = board.getPiece(start.getRow(), start.getColumn());
+        Piece captured = board.getPiece(end.getRow(), end.getColumn());
+        board.setPiece(end.getRow(), end.getColumn(), moving);
+        board.setPiece(start.getRow(), start.getColumn(), null);
+        return captured;
+    }
+
+    private void undoSimulatedMove(position start, position end, Piece captured) { //undo temp
+        Piece moving = board.getPiece(end.getRow(), end.getColumn());
+        board.setPiece(start.getRow(), start.getColumn(), moving);
+        board.setPiece(end.getRow(), end.getColumn(), captured);
+    }
+
+    private int evaluateBoard(piececolor aiColor) { //getting score for determining good moves
+        int score = 0;
+        for (int row = 0; row < 8; row++) {
+            for (int column = 0; column < 8; column++) {
+                Piece p = board.getPiece(row, column);
+                if (p == null) continue; //ignore empty spaces
+
+                int value = getPieceValue(p) * 100; //determine piece's value
+
+                int centerBonus = (4 - Math.abs(3 - row)) + (4 - Math.abs(3 - column)); //more points for being in the center
+                if (p instanceof pawn) {
+                    int advancement = (p.getColor() == piececolor.WHITE) ? (6 - row) : (row - 1); //more for pushing pawns closer to promotion
+                    value += advancement * 10;
+                } else if (!(p instanceof king)) {
+                    value += centerBonus * 5;
+                }
+
+                if (p.getColor() == aiColor) { //value winning/losing position
+                    score += value;
+                } else {
+                    score -= value;
+                }
+            }
+        }
+        return score;
     }
 
 }

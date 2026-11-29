@@ -18,8 +18,10 @@ public class chessgamegui extends JFrame {
     private JPanel mainContainer;
     private JComboBox<String> colorBox;
     private JComboBox<String> opponentBox;
+    private JComboBox<String> difficultyBox;
     private boolean playAsBlack = false;
     private boolean vsAi = false;
+    private boolean isAiThinking = false;
 
     private final Map<Class<? extends Piece>, String> pieceUnicodeMap = new HashMap<>() { //map to assign classes an icon
         {
@@ -92,6 +94,8 @@ public class chessgamegui extends JFrame {
     }
 
     private void handleSquareClick(int row, int col) {
+        if (isAiTurn() || isAiThinking) return; //disallow user interaction while ai is playing
+
         boolean moveResult = game.handleSquareSelection(row, col);
         clearHighlights();
         if (moveResult) { //if move went through
@@ -118,6 +122,9 @@ public class chessgamegui extends JFrame {
             updateStatusBar();
             checkGameState();
             checkGameOver();
+
+            triggerAiMove(); //move made, next turn allow ai to move
+
         } else if (game.isPieceSelected()) {
             highlightLegalMoves(new position(row, col));
         }
@@ -165,6 +172,7 @@ public class chessgamegui extends JFrame {
     }
 
     private void returnToStartMenu() {
+        isAiThinking = false;
         game.resetGame();
         clearHighlights();
         cardLayout.show(mainContainer, "MENU");
@@ -249,7 +257,7 @@ public class chessgamegui extends JFrame {
         JPanel menuPanel = new JPanel(new GridBagLayout());
         menuPanel.setBackground(new Color(45, 60, 115));
 
-        JPanel cardBox = new JPanel(new GridLayout(4, 1, 12, 12));
+        JPanel cardBox = new JPanel(new GridLayout(5, 1, 12, 12)); //4 rows
         cardBox.setBorder(BorderFactory.createEmptyBorder(30, 40, 30, 40));
         cardBox.setBackground(new Color(227, 217, 207));
 
@@ -268,6 +276,23 @@ public class chessgamegui extends JFrame {
         opponentBox = new JComboBox<>(new String[]{"2 Players (Local)", "vs. Computer (AI)"});
         opponentRow.add(opponentBox);
 
+        JPanel difficultyRow = new JPanel(new GridLayout(1, 2, 10, 0));
+        difficultyRow.setOpaque(false);
+        JLabel difficultyLabel = new JLabel("AI Difficulty:");
+        difficultyBox = new JComboBox<>(new String[]{"Easy (Depth 1)", "Medium (Depth 3)", "Hard (Depth 4)"});
+        difficultyBox.setSelectedIndex(1); // default option 2, medium
+        difficultyBox.setEnabled(false);   //shouldn't be shown by default with local option
+        difficultyLabel.setEnabled(false);
+
+        difficultyRow.add(difficultyLabel);
+        difficultyRow.add(difficultyBox);
+
+        opponentBox.addActionListener(e -> {
+            boolean isAiSelected = opponentBox.getSelectedIndex() == 1;
+            difficultyBox.setEnabled(isAiSelected);
+            difficultyLabel.setEnabled(isAiSelected);
+        });
+
         JButton startButton = new JButton("Start Game");
         startButton.setFont(new Font("SansSerif", Font.BOLD, 16));
         startButton.addActionListener(e -> startNewGameFromMenu());
@@ -275,6 +300,7 @@ public class chessgamegui extends JFrame {
         cardBox.add(titleLabel);
         cardBox.add(colorRow);
         cardBox.add(opponentRow);
+        cardBox.add(difficultyRow);
         cardBox.add(startButton);
 
         menuPanel.add(cardBox);
@@ -322,6 +348,17 @@ public class chessgamegui extends JFrame {
         playAsBlack = colorBox.getSelectedIndex() == 1;
         vsAi = opponentBox.getSelectedIndex() == 1;
 
+        if (vsAi) {
+            int selectedDepth = switch (difficultyBox.getSelectedIndex()) {
+            case 0 -> 1; //easy
+            case 1 -> 3; //med
+            case 2 -> 4; //hard
+            default -> 3;
+        };
+            game.setDepth(selectedDepth);
+        }
+
+        isAiThinking = false;
         game.resetGame();
         clearHighlights();
         updateMoveHistory();
@@ -331,8 +368,57 @@ public class chessgamegui extends JFrame {
         cardLayout.show(mainContainer, "GAME"); //move to game screen
 
         if (vsAi && playAsBlack) { //start an ai move first if ai is white
-            //triggerAIMove();
+            triggerAiMove();
         }
+    }
+
+    private boolean isAiTurn() {
+        if (!vsAi) return false;
+        piececolor currentTurn = game.getCurrentPlayerColor();
+        return (playAsBlack && currentTurn == piececolor.WHITE)
+            || (!playAsBlack && currentTurn == piececolor.BLACK);
+    }
+
+    private void triggerAiMove() {
+        if (!isAiTurn() || isAiThinking) return;
+
+        isAiThinking = true;
+        turnLabel.setText("Turn: " + ((game.getCurrentPlayerColor() == piececolor.WHITE) ? "White" : "Black") + " AI is thinking...");
+
+        javax.swing.Timer aiTimer = new javax.swing.Timer(300, e -> {
+            if (!isAiTurn()) {
+                isAiThinking = false;
+                return;
+            } //safety check in case restarting during delay window
+
+           SwingWorker<Boolean, Void> worker = new SwingWorker<>() {
+                @Override
+                protected Boolean doInBackground() {
+                    // Runs on a background worker thread (do NOT touch Swing components here!)
+                    return game.makeAiMove();
+                }
+
+                @Override
+                protected void done() {
+                    // Runs back on the Swing Event Dispatch Thread (safe to update UI)
+                    isAiThinking = false;
+                    try {
+                        if (get()) {
+                            refreshBoard();
+                            updateMoveHistory();
+                            updateStatusBar();
+                            checkGameState();
+                            checkGameOver();
+                        }
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                }
+            };
+            worker.execute();
+        });
+        aiTimer.setRepeats(false);
+        aiTimer.start();
     }
 
     public static void main(String[] args) {
