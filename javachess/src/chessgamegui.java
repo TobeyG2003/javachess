@@ -146,14 +146,38 @@ public class chessgamegui extends JFrame {
     private void highlightLegalMoves(position position) {
         List<position> legalMoves = game.getLegalMovesForPieceAt(position);
         for (position move : legalMoves) {
-            squares[toBoardCoord(move.getRow())][toBoardCoord(move.getColumn())].setBackground(Color.GREEN);
+            squares[toBoardCoord(move.getRow())][toBoardCoord(move.getColumn())].setBackground(new Color(80, 235, 30));
         }
     }
 
-    private void clearHighlights() {
+    private void clearHighlights() { //change board colors back to normal
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 8; col++) {
                 squares[row][col].setBackground((row + col) % 2 == 0 ? new Color(227,217,207) : new Color(45,60,115));
+            }
+        }
+
+        //highlighting the last move made
+        position lastStart = game.getLastMoveStart();
+        position lastEnd = game.getLastMoveEnd();
+        Color lastMoveColor = new Color(120, 185, 130);
+
+        if (lastStart != null) {
+            squares[toBoardCoord(lastStart.getRow())][toBoardCoord(lastStart.getColumn())]
+                .setBackground(lastMoveColor);
+        }
+        if (lastEnd != null) {
+            squares[toBoardCoord(lastEnd.getRow())][toBoardCoord(lastEnd.getColumn())]
+                .setBackground(lastMoveColor);
+        }
+
+        //look for checks and highlight checked king
+        piececolor currentTurn = game.getCurrentPlayerColor();
+        if (game.isCheck(currentTurn)) {
+            position kingPos = game.findKingPosition(currentTurn);
+            if (kingPos != null) {
+                squares[toBoardCoord(kingPos.getRow())][toBoardCoord(kingPos.getColumn())]
+                    .setBackground(new Color(220, 75, 75));
             }
         }
     }
@@ -447,6 +471,7 @@ public class chessgamegui extends JFrame {
                         if (get()) {
                             refreshBoard();
                             updateMoveHistory();
+                            clearHighlights();
                             playLatestMoveSound();
                             updateStatusBar();
                             checkGameState();

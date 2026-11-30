@@ -17,6 +17,8 @@ public class chessgame {
     private List<String> moveHistory = new ArrayList<>();
     private Map<String, Integer> positionHistory = new HashMap<>();
     private int searchDepth = 1;
+    private position lastMoveStart = null;
+    private position lastMoveEnd = null;
 
     public chessgame() {
         this.board = new chessboard();
@@ -120,6 +122,8 @@ public class chessgame {
 
             String key = getPositionKey();
             positionHistory.put(key, positionHistory.getOrDefault(key, 0) + 1);
+            lastMoveStart = start;
+            lastMoveEnd = end;
             return true;
         }
         return false;
@@ -275,7 +279,7 @@ public class chessgame {
 
     }
 
-    private position findKingPosition(piececolor color) {
+    public position findKingPosition(piececolor color) {
         for (int row = 0; row < board.getBoard().length; row++) { //check every space on the board to find king  
           for (int col = 0; col < board.getBoard()[row].length; col++) {
               Piece piece = board.getPiece(row, col);
@@ -300,6 +304,8 @@ public class chessgame {
         this.moveHistory.clear();
         this.whiteCapturedPieces.clear();
         this.blackCapturedPieces.clear();
+        this.lastMoveStart = null;
+        this.lastMoveEnd = null;
     }
 
     public piececolor getCurrentPlayerColor() {
@@ -762,6 +768,14 @@ public class chessgame {
             }
         }
         return score;
+    }
+
+    public position getLastMoveStart() {
+        return lastMoveStart;
+    }
+
+    public position getLastMoveEnd() {
+        return lastMoveEnd;
     }
 
 }
