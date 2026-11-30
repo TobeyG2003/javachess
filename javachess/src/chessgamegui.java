@@ -24,6 +24,10 @@ public class chessgamegui extends JFrame {
     private boolean playAsBlack = false;
     private boolean vsAi = false;
     private boolean isAiThinking = false;
+    private JPanel boardPanel;
+    private JLabel dragPieceLabel;
+    private position dragStartPos = null;
+    private boolean isDragging = false;
 
     private final Map<Class<? extends Piece>, String> pieceUnicodeMap = new HashMap<>() { //map to assign classes an icon
         {
@@ -56,26 +60,116 @@ public class chessgamegui extends JFrame {
 
         pack();
         setMinimumSize(new Dimension(712, 560));
+
+        JPanel glassPane = (JPanel) getGlassPane(); //glass pane for drawing pieces across entire window
+        glassPane.setLayout(null);
+        glassPane.setVisible(true);
+
+        dragPieceLabel = new JLabel("", SwingConstants.CENTER);
+        dragPieceLabel.setFont(new Font("Segoe UI Symbol", Font.PLAIN, 42));
+        dragPieceLabel.setVisible(false);
+        glassPane.add(dragPieceLabel);
+
         setVisible(true);
     }
 
     private void initializeBoard(JPanel boardPanel) {
+        this.boardPanel = boardPanel;
+
+        MouseAdapter boardMouseAdapter = new MouseAdapter() { //handling mouse inputs on squares
+            @Override
+            public void mousePressed(MouseEvent e) { //when clicking
+                if (isAiTurn() || isAiThinking) return;
+
+                Point boardPoint = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), boardPanel);
+                int uiCol = (boardPoint.x * 8) / boardPanel.getWidth();
+                int uiRow = (boardPoint.y * 8) / boardPanel.getHeight();
+                if (uiRow < 0 || uiRow >= 8 || uiCol < 0 || uiCol >= 8) return;
+
+                int boardRow = toBoardCoord(uiRow);
+                int boardCol = toBoardCoord(uiCol);
+                Piece clickedPiece = game.getBoard().getPiece(boardRow, boardCol);
+
+                //if clicking on your own pieces start the drag
+                if (clickedPiece != null && clickedPiece.getColor() == game.getCurrentPlayerColor()) {
+                    dragStartPos = new position(boardRow, boardCol);
+                } else {
+                    dragStartPos = null;
+                }
+
+                //enable click selection highlights, allows normal click movements
+                handleSquareClick(boardRow, boardCol);
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) { //on drag
+                if (dragStartPos == null || isAiTurn() || isAiThinking) return; //stop when ai's turn or haven't click on your pieces
+
+                if (!isDragging) { //starting to drag
+                    isDragging = true;
+                    Piece p = game.getBoard().getPiece(dragStartPos.getRow(), dragStartPos.getColumn()); //get the piece at the drag location
+                    if (p != null) { //if clicked on a valid piece, create the matching label to show a dragged piece
+                        dragPieceLabel.setText(pieceUnicodeMap.get(p.getClass()));
+                        dragPieceLabel.setForeground(p.getColor() == piececolor.WHITE ? Color.WHITE : Color.BLACK);
+                        dragPieceLabel.setSize(64, 64);
+                        dragPieceLabel.setVisible(true);
+
+                        //hide the original unmoved piece while moving the dragged piece
+                        squares[toBoardCoord(dragStartPos.getRow())][toBoardCoord(dragStartPos.getColumn())]
+                            .clearPieceSymbol();
+                    }
+                }
+                Point glassPoint = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), getGlassPane()); //hover the piece on the point of the glass where the mouse is
+                dragPieceLabel.setLocation(glassPoint.x - 32, glassPoint.y - 32);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) { //on  drop
+                if (!isDragging) {//reset if not dragging
+                    dragStartPos = null;
+                    return;
+                }
+
+                //stop dragging/showing dragged piece
+                isDragging = false;
+                dragPieceLabel.setVisible(false);
+
+                //get the square position where the drop was
+                Point boardPoint = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), boardPanel);
+                int uiCol = (boardPoint.x * 8) / boardPanel.getWidth();
+                int uiRow = (boardPoint.y * 8) / boardPanel.getHeight();
+
+                //if on the board
+                if (boardPoint.x >= 0 && boardPoint.y >= 0 && uiRow >= 0 && uiRow < 8 && uiCol >= 0 && uiCol < 8) {
+                    int targetRow = toBoardCoord(uiRow);
+                    int targetCol = toBoardCoord(uiCol);
+
+                    //check to see if hovering over a new square when releasing to handle movement
+                    if (dragStartPos != null &&
+                        (targetRow != dragStartPos.getRow() || targetCol != dragStartPos.getColumn())) {
+                        handleSquareClick(targetRow, targetCol);
+                    } else { //same square, reset
+                        refreshBoard();
+                    }
+                } else { //off the board, reset
+                    clearHighlights();
+                    refreshBoard();
+                }
+                dragStartPos = null;
+            }
+        };
+
+        //for each square on the board create the component with the listeners
         for (int row = 0; row < squares.length; row++) {
             for (int col = 0; col < squares[row].length; col++) {
-                final int finalRow = row;
-                final int finalCol = col;
                 ChessSquareComponent square  = new  ChessSquareComponent(row, col);
-                square.addMouseListener(new MouseAdapter() {
-                    @Override
-                    public void mouseClicked(MouseEvent e) {
-                        handleSquareClick(toBoardCoord(finalRow), toBoardCoord(finalCol));
-                    }
-
-                });
                 boardPanel.add(square);
+                square.addMouseListener(boardMouseAdapter);
+                square.addMouseMotionListener(boardMouseAdapter);
                 squares[row][col] = square;
             }
         }
+
         refreshBoard();
     }
 
