@@ -400,7 +400,7 @@ public class chessgamegui extends JFrame {
         JPanel difficultyRow = new JPanel(new GridLayout(1, 2, 10, 0));
         difficultyRow.setOpaque(false);
         JLabel difficultyLabel = new JLabel("AI Difficulty:");
-        difficultyBox = new JComboBox<>(new String[]{"Easy (Depth 1)", "Medium (Depth 3)", "Hard (Depth 4)"});
+        difficultyBox = new JComboBox<>(new String[]{"Easy (Depth 1)", "Medium (Depth 3)", "Hard (Depth 5)", "Very Hard (Depth 7)"});
         difficultyBox.setSelectedIndex(1); // default option 2, medium
         difficultyBox.setEnabled(false);   //shouldn't be shown by default with local option
         difficultyLabel.setEnabled(false);
@@ -510,7 +510,8 @@ public class chessgamegui extends JFrame {
             int selectedDepth = switch (difficultyBox.getSelectedIndex()) {
             case 0 -> 1; //easy
             case 1 -> 3; //med
-            case 2 -> 4; //hard
+            case 2 -> 5; //hard
+            case 3 -> 7; //very hard
             default -> 3;
         };
             game.setDepth(selectedDepth);

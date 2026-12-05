@@ -11,7 +11,6 @@ public class chessgame {
     private position selectedPosition;
     private position enPassPosition = null;
     private int halfMoveClock = 0;
-    private int score = 0;
     private List<Piece> whiteCapturedPieces = new ArrayList<>();
     private List<Piece> blackCapturedPieces = new ArrayList<>();
     private List<String> moveHistory = new ArrayList<>();
@@ -32,7 +31,7 @@ public class chessgame {
 
         if (movingPiece.isValidMove(end, board.getBoard()) && !wouldBeCheck(movingPiece.getColor(), start, end)) { //check legality
              //check for checks/threatened spaces for castling
-            if (movingPiece instanceof king movedKing && Math.abs(start.getColumn() - end.getColumn()) == 2) {
+            if (movingPiece instanceof king && Math.abs(start.getColumn() - end.getColumn()) == 2) {
                 int row = start.getRow();
                 int step = (end.getColumn() - start.getColumn()) / 2; // +1 kingside, -1 queenside
                 position passThrough = new position(row, start.getColumn() + step);
@@ -640,26 +639,60 @@ public class chessgame {
         List<position[]> allMoves = getAllLegalMoves(aiColor);
         if (allMoves.isEmpty()) return false; //no moves
 
-        java.util.Collections.shuffle(allMoves); //add some randomness
-        allMoves.sort((a, b) -> { //captures are greater immediate value to search first
-            int valA = board.getPiece(a[1].getRow(), a[1].getColumn()) != null ? 1 : 0;
-            int valB = board.getPiece(b[1].getRow(), b[1].getColumn()) != null ? 1 : 0;
-            return Integer.compare(valB, valA);
-        });
+        java.util.Collections.shuffle(allMoves); //add some randomness amongst equal value moves
+
+        sortMoves(allMoves);
 
         position[] bestMove = allMoves.get(0);
         int bestScore = Integer.MIN_VALUE;
+        long startTime = System.currentTimeMillis();
+        long timeLimitMs = 3000; //cut off long computations
 
-        for (position[] move : allMoves) { //for each possible move in the move list
-            Piece captured = simulateMove(move[0], move[1]); //temp piece for testing
-            int score = minimax(searchDepth - 1, Integer.MIN_VALUE, Integer.MAX_VALUE, false, aiColor);
+        //iterative deepening puts the best move of x depth at the start of the search of the next level for a strong starting alpha
+        for (int currentDepth = 1; currentDepth <= searchDepth; currentDepth++) {
+        
+        //best found move is moved to the front of the search from prior depths
+        if (currentDepth > 1) {
+            allMoves.remove(bestMove);
+            allMoves.add(0, bestMove);
+        }
+
+        position[] currentBestMove = allMoves.get(0);
+        int currentBestScore = Integer.MIN_VALUE;
+        int alpha = Integer.MIN_VALUE;
+        boolean timeUp = false;
+
+        for (position[] move : allMoves) {
+            //don't let search run too long
+            if (currentDepth > 1 && (System.currentTimeMillis() - startTime) > timeLimitMs) {
+                timeUp = true;
+                break;
+            }
+
+            Piece captured = simulateMove(move[0], move[1]);
+            int score = minimax(currentDepth - 1, alpha, Integer.MAX_VALUE, false, aiColor);
             undoSimulatedMove(move[0], move[1], captured);
 
-            if (score > bestScore) { //update move/scores as searching
-                bestScore = score;
-                bestMove = move;
+            if (score > currentBestScore) {
+                currentBestScore = score;
+                currentBestMove = move;
             }
+            //update alpha for faster pruning
+            alpha = Math.max(alpha, currentBestScore);
         }
+
+        //only update for fully checked move, time didnt run out
+        if (!timeUp) {
+            bestMove = currentBestMove;
+
+            //stop for checkmate
+            if (currentBestScore >= 90000) {
+                break;
+            }
+        } else {
+            break;
+        }
+    }
 
         boolean moved = makeMove(bestMove[0], bestMove[1]); //make the best move
         if (moved && isPromotionMove(bestMove[1])) {
@@ -673,7 +706,11 @@ public class chessgame {
                 ? aiColor
                 : (aiColor == piececolor.WHITE ? piececolor.BLACK : piececolor.WHITE);
 
-        List<position[]> moves = getAllLegalMoves(currentTurnColor);
+        if (depth == 0) { //get score for board at depth
+            return evaluateBoard(aiColor);
+        }
+        
+        List<position[]> moves = getAllLegalMoves(currentTurnColor); //find all the legal moves
 
         if (moves.isEmpty()) { //no moves left
             if (isCheck(currentTurnColor)) {
@@ -682,9 +719,7 @@ public class chessgame {
             return 0; //stalemate
         }
 
-        if (depth == 0) { //get score for board at depth
-            return evaluateBoard(aiColor);
-        }
+        sortMoves(moves);
 
         if (isMaximizing) { //looking for best score
             int maxEval = Integer.MIN_VALUE;
@@ -776,6 +811,23 @@ public class chessgame {
 
     public position getLastMoveEnd() {
         return lastMoveEnd;
+    }
+
+    private void sortMoves(List<position[]> moves) {
+        moves.sort((a, b) -> {
+            int scoreA = getMoveOrderScore(a);
+            int scoreB = getMoveOrderScore(b);
+            return Integer.compare(scoreB, scoreA); // Sort highest priority first
+        });
+    }
+
+    private int getMoveOrderScore(position[] move) {
+        Piece victim = board.getPiece(move[1].getRow(), move[1].getColumn());
+        if (victim == null) {
+            return 0; //normal move
+        }
+        Piece attacker = board.getPiece(move[0].getRow(), move[0].getColumn());
+        return (10 * getPieceValue(victim)) - getPieceValue(attacker); //add prio to high value trades
     }
 
 }
