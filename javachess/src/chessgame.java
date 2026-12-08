@@ -18,6 +18,7 @@ public class chessgame {
     private int searchDepth = 1;
     private position lastMoveStart = null;
     private position lastMoveEnd = null;
+    private final java.util.Deque<MoveState> undoStack = new java.util.ArrayDeque<>();
 
     public chessgame() {
         this.board = new chessboard();
@@ -31,6 +32,8 @@ public class chessgame {
 
         if (movingPiece.isValidMove(end, board.getBoard()) && !wouldBeCheck(movingPiece.getColor(), start, end)) { //check legality
              //check for checks/threatened spaces for castling
+            MoveState preMoveState = new MoveState(this);
+
             if (movingPiece instanceof king && Math.abs(start.getColumn() - end.getColumn()) == 2) {
                 int row = start.getRow();
                 int step = (end.getColumn() - start.getColumn()) / 2; // +1 kingside, -1 queenside
@@ -121,6 +124,8 @@ public class chessgame {
 
             String key = getPositionKey();
             positionHistory.put(key, positionHistory.getOrDefault(key, 0) + 1);
+            preMoveState.positionKeyToDecrement = key;
+            undoStack.push(preMoveState);
             lastMoveStart = start;
             lastMoveEnd = end;
             return true;
@@ -295,6 +300,7 @@ public class chessgame {
     }
 
     public void resetGame() {
+        undoStack.clear();
         this.board = new chessboard();
         this.whiteTurn = true;
         this.enPassPosition = null;
@@ -830,4 +836,95 @@ public class chessgame {
         return (10 * getPieceValue(victim)) - getPieceValue(attacker); //add prio to high value trades
     }
 
+    private static class MoveState {
+        final Piece[][] boardSnapshot = new Piece[8][8];
+        final boolean[][] movedFlags = new boolean[8][8];
+        final boolean[][] pawnEnPassFlags = new boolean[8][8];
+        final boolean whiteTurn;
+        final position enPassPosition;
+        final int halfMoveClock;
+        final position lastMoveStart;
+        final position lastMoveEnd;
+        final int whiteCapturedCount;
+        final int blackCapturedCount;
+        final int moveHistoryCount;
+        String positionKeyToDecrement;
+
+        MoveState(chessgame game) {
+            for (int row = 0; row < 8; row++) {
+                for (int column = 0; column < 8; column++) {
+                    Piece p = game.board.getPiece(row, column);
+                    boardSnapshot[row][column] = p;
+                    if (p instanceof king king) movedFlags[row][column] = king.checkMoved();
+                    if (p instanceof rook rook) movedFlags[row][column] = rook.checkMoved();
+                    if (p instanceof pawn pawn) pawnEnPassFlags[row][column] = pawn.isEnPassant();
+                }
+            }
+
+            this.whiteTurn = game.whiteTurn;
+            this.enPassPosition = game.enPassPosition;
+            this.halfMoveClock = game.halfMoveClock;
+            this.lastMoveStart = game.lastMoveStart;
+            this.lastMoveEnd = game.lastMoveEnd;
+            this.whiteCapturedCount = game.whiteCapturedPieces.size();
+            this.blackCapturedCount = game.blackCapturedPieces.size();
+            this.moveHistoryCount = game.moveHistory.size();
+            //this.positionKeyToDecrement = keyAdded;
+        }
+    }
+
+    public boolean canUndo() { //check if theres even a move to undo
+        return !undoStack.isEmpty();
+    }
+
+    public boolean undoLastMove() { //undo function
+        if (undoStack.isEmpty()) return false; //wont work if no moves
+
+        MoveState state = undoStack.pop(); //get the last snapshot from the top of the stack
+
+        //set the piece/empty space from the snapshot to the board and set each flag
+        for (int row = 0; row < 8; row++) {
+            for (int column = 0; column < 8; column++) {
+                Piece p = state.boardSnapshot[row][column];
+                board.setPiece(row, column, p);
+                if (p instanceof king king) king.setMoved(state.movedFlags[row][column]);
+                if (p instanceof rook rook) rook.setMoved(state.movedFlags[row][column]);
+                if (p instanceof pawn pawn) pawn.setEnPassant(state.pawnEnPassFlags[row][column]);
+            }
+        }
+
+        //set game variables/flags
+        this.whiteTurn = state.whiteTurn;
+        this.enPassPosition = state.enPassPosition;
+        this.halfMoveClock = state.halfMoveClock;
+        this.lastMoveStart = state.lastMoveStart;
+        this.lastMoveEnd = state.lastMoveEnd;
+        this.selectedPosition = null;
+
+        //trim the captured lists
+        while (whiteCapturedPieces.size() > state.whiteCapturedCount) {
+            whiteCapturedPieces.remove(whiteCapturedPieces.size() - 1);
+        }
+        while (blackCapturedPieces.size() > state.blackCapturedCount) {
+            blackCapturedPieces.remove(blackCapturedPieces.size() - 1);
+        }
+        while (moveHistory.size() > state.moveHistoryCount) {
+            moveHistory.remove(moveHistory.size() - 1);
+        }
+
+        //reset 3 rep rule
+        if (state.positionKeyToDecrement != null) {
+            int count = positionHistory.getOrDefault(state.positionKeyToDecrement, 0);
+            if (count <= 1) {
+                positionHistory.remove(state.positionKeyToDecrement);
+            } else {
+                positionHistory.put(state.positionKeyToDecrement, count - 1);
+            }
+        }
+
+        return true;
+    }
+
+
 }
+

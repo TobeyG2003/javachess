@@ -21,6 +21,7 @@ public class chessgamegui extends JFrame {
     private JComboBox<String> colorBox;
     private JComboBox<String> opponentBox;
     private JComboBox<String> difficultyBox;
+    private JButton undoButton;
     private boolean playAsBlack = false;
     private boolean vsAi = false;
     private boolean isAiThinking = false;
@@ -281,11 +282,16 @@ public class chessgamegui extends JFrame {
         JMenu gameMenu = new JMenu("Game");
 
         JMenuItem quickResetItem = new JMenuItem("Restart Match");
-        quickResetItem.addActionListener(e -> startNewGameFromMenu()); // restarts with same settings
+        quickResetItem.addActionListener(e -> startNewGameFromMenu()); //restarts with same settings
 
         JMenuItem menuItem = new JMenuItem("Main Menu");
-        menuItem.addActionListener(e -> returnToStartMenu()); // goes back to color/AI selection
+        menuItem.addActionListener(e -> returnToStartMenu()); //goes back to color/AI selection
 
+        JMenuItem undoItem = new JMenuItem("Undo Move");
+        undoItem.setAccelerator(KeyStroke.getKeyStroke("control Z")); //shortcut
+        undoItem.addActionListener(e -> handleUndo());
+
+        gameMenu.add(undoItem);
         gameMenu.add(quickResetItem);
         gameMenu.add(menuItem);
         menuBar.add(gameMenu);
@@ -345,6 +351,7 @@ public class chessgamegui extends JFrame {
         }
         moveHistoryArea.setText(sb.toString());
         moveHistoryArea.setCaretPosition(moveHistoryArea.getDocument().getLength());
+        updateUndoButtonState();
     }
 
     private void updateStatusBar() {
@@ -496,8 +503,20 @@ public class chessgamegui extends JFrame {
 
         JScrollPane scrollPane = new JScrollPane(moveHistoryArea);
         scrollPane.setBorder(BorderFactory.createTitledBorder("Move History"));
-        scrollPane.setPreferredSize(new Dimension(200, 512));
-        gamePanel.add(scrollPane, BorderLayout.EAST);
+
+        undoButton = new JButton("Undo Move");
+        undoButton.setFont(new Font("SansSerif", Font.BOLD, 14));
+        undoButton.setFocusPainted(false);
+        undoButton.setEnabled(false); //disabled by default, no moves made
+        undoButton.addActionListener(e -> handleUndo());
+
+        JPanel rightPanel = new JPanel(new BorderLayout(0, 6));
+        rightPanel.setPreferredSize(new Dimension(200, 512));
+        rightPanel.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+        rightPanel.add(scrollPane, BorderLayout.CENTER);
+        rightPanel.add(undoButton, BorderLayout.SOUTH);
+
+        gamePanel.add(rightPanel, BorderLayout.EAST);
 
         return gamePanel;
     }
@@ -543,6 +562,7 @@ public class chessgamegui extends JFrame {
         if (!isAiTurn() || isAiThinking) return;
 
         isAiThinking = true;
+        updateUndoButtonState();
         turnLabel.setText("Turn: " + ((game.getCurrentPlayerColor() == piececolor.WHITE) ? "White" : "Black") + " AI is thinking...");
 
         javax.swing.Timer aiTimer = new javax.swing.Timer(300, e -> {
@@ -599,6 +619,49 @@ public class chessgamegui extends JFrame {
 
         String lastMove = moves.get(moves.size() - 1);
         soundPlayer.playMoveSound(lastMove);
+    }
+
+    private void handleUndo() {
+        if (isAiThinking) return; //don't allow undos mid search
+
+        if (vsAi) { //if playing against an ai, undo its turn and your move
+            if (playAsBlack && game.getMoveHistory().size() < 2) { //soft lock prevention
+                return;
+            }
+            if (isAiTurn()) {
+                game.undoLastMove();
+                playLatestMoveSound();
+            } else {
+                game.undoLastMove();
+                game.undoLastMove();
+                playLatestMoveSound();
+            }
+        } else {
+            game.undoLastMove();
+            playLatestMoveSound();
+        }
+
+        clearHighlights();
+        updateMoveHistory();
+        updateStatusBar();
+        refreshBoard();
+
+        if (isAiTurn()) { //soft lock prevention
+            triggerAiMove();
+        }
+    }
+
+    private void updateUndoButtonState() {
+        if (undoButton == null) return;
+
+        if (isAiThinking) {
+            undoButton.setEnabled(false);
+        } else if (vsAi && playAsBlack) {
+            //dont allow undos as black if you haven't responded to the ai yet
+            undoButton.setEnabled(game.getMoveHistory().size() >= 2);
+        } else {
+            undoButton.setEnabled(game.canUndo());
+        }
     }
 
     public static void main(String[] args) {
