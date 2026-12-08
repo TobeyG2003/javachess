@@ -28,19 +28,30 @@ public class soundPlayer {
         if (lastSanMove == null || lastSanMove.isEmpty()) return;
 
         audioExecutor.submit(() -> {
-            if (lastSanMove.endsWith("#")) {
-                playTone(520, 120);
-                playTone(390, 220);
-            } else if (lastSanMove.endsWith("+")) {
-                playTone(660, 90);
-            } else if (lastSanMove.startsWith("O-O")) {
-                playTone(260, 45);
-                writeSilence(50);
-                playTone(310, 45);
-            } else if (lastSanMove.contains("x")) {
-                playTone(170, 75);
-            } else {
-                playTone(290, 45);
+            try {
+                sharedLine.flush(); //clear out old sounds
+                sharedLine.start(); //start new line
+
+                if (lastSanMove.endsWith("#")) {
+                    playTone(520, 120);
+                    playTone(390, 220);
+                } else if (lastSanMove.endsWith("+")) {
+                    playTone(660, 90);
+                } else if (lastSanMove.startsWith("O-O")) {
+                    playTone(260, 45);
+                    writeSilence(50);
+                    playTone(310, 45);
+                } else if (lastSanMove.contains("x")) {
+                    playTone(170, 75);
+                } else {
+                    playTone(290, 45);
+                }
+
+                //needed to remove looping noises when undoing
+                writeSilence(30); //overwrite buffer to remove sounds
+                sharedLine.drain(); //let last sound play out
+                sharedLine.stop(); //stop reading
+            } catch (Exception ignored) {
             }
         });
     }

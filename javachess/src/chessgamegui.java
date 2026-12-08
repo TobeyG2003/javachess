@@ -630,17 +630,14 @@ public class chessgamegui extends JFrame {
             }
             if (isAiTurn()) {
                 game.undoLastMove();
-                playLatestMoveSound();
             } else {
                 game.undoLastMove();
                 game.undoLastMove();
-                playLatestMoveSound();
             }
         } else {
             game.undoLastMove();
-            playLatestMoveSound();
         }
-
+        playLatestMoveSound();
         clearHighlights();
         updateMoveHistory();
         updateStatusBar();
